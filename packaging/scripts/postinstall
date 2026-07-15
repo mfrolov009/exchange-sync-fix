@@ -1,0 +1,42 @@
+#!/bin/bash
+set -e
+DIR="$(cd "$(dirname "$0")" && pwd)"
+
+CONSOLE_USER=$(stat -f%Su /dev/console)
+CONSOLE_UID=$(id -u "$CONSOLE_USER")
+USER_HOME=$(dscl . -read "/Users/$CONSOLE_USER" NFSHomeDirectory 2>/dev/null | awk '{print $2}')
+
+if [ -z "$USER_HOME" ] || [ "$CONSOLE_USER" = "root" ]; then
+	echo "Не удалось определить залогиненного пользователя, установка прервана" >&2
+	exit 1
+fi
+
+mkdir -p "$USER_HOME/Scripts" "$USER_HOME/Library/LaunchAgents" "$USER_HOME/Library/Logs" "$USER_HOME/Library/Application Support/ExchangeSyncFix"
+
+install_agent() {
+	local script_name="$1" plist_template="$2" label="$3"
+
+	cp "$DIR/$script_name" "$USER_HOME/Scripts/$script_name"
+	chmod +x "$USER_HOME/Scripts/$script_name"
+
+	local plist="$USER_HOME/Library/LaunchAgents/$label.plist"
+	sed "s|__HOME__|$USER_HOME|g" "$DIR/$plist_template" > "$plist"
+
+	chown "$CONSOLE_USER" "$USER_HOME/Scripts/$script_name" "$plist"
+
+	sudo -u "$CONSOLE_USER" launchctl bootout "gui/$CONSOLE_UID" "$plist" 2>/dev/null || true
+	sudo -u "$CONSOLE_USER" launchctl bootstrap "gui/$CONSOLE_UID" "$plist"
+}
+
+# deep-resync.sh запускается по требованию из restart-exchange-sync.sh и
+# watchdog.sh — у него нет собственного LaunchAgent/таймера.
+cp "$DIR/deep-resync.sh" "$USER_HOME/Scripts/deep-resync.sh"
+chmod +x "$USER_HOME/Scripts/deep-resync.sh"
+chown "$CONSOLE_USER" "$USER_HOME/Scripts/deep-resync.sh"
+
+install_agent "restart-exchange-sync.sh" "com.internal.restart-exchange-sync.plist.template" "com.internal.restart-exchange-sync"
+install_agent "watchdog.sh" "com.internal.exchange-watchdog.plist.template" "com.internal.exchange-watchdog"
+
+chown -R "$CONSOLE_USER" "$USER_HOME/Scripts" "$USER_HOME/Library/LaunchAgents" "$USER_HOME/Library/Logs" "$USER_HOME/Library/Application Support/ExchangeSyncFix" 2>/dev/null || true
+
+exit 0
