@@ -39,4 +39,14 @@ install_agent "watchdog.sh" "com.internal.exchange-watchdog.plist.template" "com
 
 chown -R "$CONSOLE_USER" "$USER_HOME/Scripts" "$USER_HOME/Library/LaunchAgents" "$USER_HOME/Library/Logs" "$USER_HOME/Library/Application Support/ExchangeSyncFix" 2>/dev/null || true
 
+# Accessibility-разрешение для osascript НЕ появляется вовсе, если первый
+# вызов происходит из фонового LaunchAgent (нет интерактивной сессии, за
+# которую TCC мог бы зацепить системный диалог). Пользователь сейчас сидит
+# за компьютером и только что подтвердил установку — это единственный
+# разумный шанс поймать диалог. Не гарантия (неизвестно, показывает ли
+# macOS диалог для процесса, запущенного через sudo -u из-под installd),
+# но заведомо лучше, чем первая попытка глубокой ночью через LaunchAgent.
+# В фоне и без сохранения — не блокируем завершение установщика.
+sudo -u "$CONSOLE_USER" nohup "$USER_HOME/Scripts/deep-resync.sh" > /dev/null 2>&1 &
+
 exit 0

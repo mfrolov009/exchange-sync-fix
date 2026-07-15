@@ -89,6 +89,12 @@ HEARTBEAT_PID=$!
 /usr/bin/log stream \
 	--predicate 'process == "exchangesyncd" AND (eventMessage CONTAINS "InvalidSyncState" OR eventMessage CONTAINS "SyncStateNotFound" OR eventMessage CONTAINS "ErrorInvalidSyncStateData" OR eventMessage CONTAINS "CorruptData")' \
 	--style compact 2>/dev/null | while read -r line; do
+		# log stream сам печатает служебную строку вида
+		# `Filtering the log data using "<весь предикат целиком>"` сразу при
+		# старте — а предикат содержит все наши же слова-триггеры, так что
+		# без этого фильтра watchdog засчитывает собственный запуск за
+		# найденную ошибку и лечит несуществующую проблему при каждом старте.
+		[[ "$line" == *"Filtering the log data using"* ]] && continue
 		log "Сигнатура протухшего sync-state: $line"
 		trigger_fix
 	done
