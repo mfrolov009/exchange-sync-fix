@@ -39,14 +39,26 @@ install_agent "watchdog.sh" "com.internal.exchange-watchdog.plist.template" "com
 
 chown -R "$CONSOLE_USER" "$USER_HOME/Scripts" "$USER_HOME/Library/LaunchAgents" "$USER_HOME/Library/Logs" "$USER_HOME/Library/Application Support/ExchangeSyncFix" 2>/dev/null || true
 
-# Accessibility-разрешение для osascript НЕ появляется вовсе, если первый
-# вызов происходит из фонового LaunchAgent (нет интерактивной сессии, за
-# которую TCC мог бы зацепить системный диалог). Пользователь сейчас сидит
-# за компьютером и только что подтвердил установку — это единственный
-# разумный шанс поймать диалог. Не гарантия (неизвестно, показывает ли
-# macOS диалог для процесса, запущенного через sudo -u из-под installd),
-# но заведомо лучше, чем первая попытка глубокой ночью через LaunchAgent.
-# В фоне и без сохранения — не блокируем завершение установщика.
-sudo -u "$CONSOLE_USER" nohup "$USER_HOME/Scripts/deep-resync.sh" > /dev/null 2>&1 &
+# macOS показывает системный запрос доступа только процессам, запущенным
+# из настоящего окна Терминала — не из фонового LaunchAgent и не из
+# постинсталл-скрипта, запущенного в фоне (проверено на практике). Поэтому
+# вместо тихого фонового запуска открываем настоящее окно Терминала,
+# которое сам пользователь увидит и в котором появится системный запрос —
+# останется только нажать «Разрешить».
+FIRST_RUN="$USER_HOME/Library/Application Support/ExchangeSyncFix/first-run.command"
+cat > "$FIRST_RUN" <<EOF
+#!/bin/bash
+echo "Настраиваю автоматическую защиту синхронизации Exchange..."
+echo "Если сейчас появится системный запрос доступа для Терминала — нажмите «Разрешить»."
+echo ""
+"$USER_HOME/Scripts/deep-resync.sh"
+echo ""
+echo "Готово, это окно можно закрыть."
+sleep 3
+EOF
+chmod +x "$FIRST_RUN"
+chown "$CONSOLE_USER" "$FIRST_RUN"
+
+sudo -u "$CONSOLE_USER" open -a Terminal "$FIRST_RUN"
 
 exit 0
